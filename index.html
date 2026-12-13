@@ -117,7 +117,14 @@ textarea{min-height:76px;resize:vertical}
 .hint{font-weight:400;color:var(--mute);font-size:13px}
 .stars{color:#c9a227;letter-spacing:1px;white-space:nowrap}
 .later{color:var(--mute);font-style:italic}
-.who b{color:#fff;font-weight:600}
+.steps{margin:0 0 12px;padding-left:1.4em;display:grid;gap:8px;font-size:15px}
+.steps button{min-height:38px;padding:0 12px;font-size:14px;font-weight:600}
+.steps a{color:var(--red);font-weight:600}
+:root[data-theme=dark] .steps a{color:var(--rose)}
+.qbox{margin-bottom:12px;font-size:14px;color:var(--mute)}
+.qbox summary{cursor:pointer;min-height:32px}
+.qbox textarea{width:100%;min-height:160px;font-size:14px;margin-top:6px}
+#f_paste{min-height:90px}
 @media(max-width:600px){.axis,.trow{grid-template-columns:minmax(0,7.5em) minmax(0,1fr)}.fg{grid-template-columns:minmax(0,1fr)}.grid{grid-template-columns:minmax(0,1fr)}.stats{gap:20px}}
 </style>
 </head>
@@ -181,11 +188,20 @@ textarea{min-height:76px;resize:vertical}
 
 <dialog id="dlg"><form id="f" method="dialog">
   <h2 id="fTitle">와인 추가</h2>
-  <fieldset><legend>라벨 사진</legend>
+  <fieldset><legend>Claude로 자동 입력 <span class="hint">무료 claude.ai 사용</span></legend>
+    <ol class="steps">
+      <li><button type="button" id="copyQ">질문 복사</button> 버튼을 눌러요.</li>
+      <li><a href="https://claude.ai/new" target="_blank" rel="noopener">claude.ai</a>에서 라벨 사진을 올리고, 복사한 질문을 붙여 넣어 보내요.</li>
+      <li>Claude의 답을 통째로 복사해서 아래 칸에 붙여 넣어요.</li>
+    </ol>
+    <details id="qBox" class="qbox"><summary>질문 내용 보기</summary><textarea id="qText" readonly aria-label="Claude에게 보낼 질문"></textarea></details>
+    <label>Claude의 답<textarea id="f_paste" placeholder="여기에 붙여 넣으면 아래 칸이 자동으로 채워져요"></textarea></label>
+    <p class="ai" id="aiState"></p>
+  </fieldset>
+  <fieldset><legend>라벨 사진 <span class="hint">선택 · 카드에 보여요</span></legend>
     <div class="photo">
       <img id="ph_img" alt="라벨 미리보기" hidden>
-      <label class="pick">라벨 찍기·고르기<input id="f_photo" type="file" accept="image/*"></label>
-      <span class="ai" id="aiState">사진을 올리면 와인 정보와 맛, 페어링, 시음 적기를 자동으로 채워요.</span>
+      <label class="pick">사진 고르기<input id="f_photo" type="file" accept="image/*"></label>
     </div>
   </fieldset>
   <fieldset><legend>구매 정보</legend><div class="fg">
@@ -309,7 +325,7 @@ function renderTimeline(){
 
 function renderCards(){
   const list=filtered();
-  if(!list.length){$("grid").innerHTML=`<div class="empty">${owned().length?"조건에 맞는 와인이 없어요.":"보유한 와인이 없어요. ‘+ 와인 추가’를 눌러 라벨 사진을 올려 보세요."}</div>`;return}
+  if(!list.length){$("grid").innerHTML=`<div class="empty">${owned().length?"조건에 맞는 와인이 없어요.":"보유한 와인이 없어요. ‘+ 와인 추가’를 눌러 첫 병을 등록해 보세요."}</div>`;return}
   $("grid").innerHTML=list.map(w=>{
     const t=TYPE[w.type]||TYPE.red,s=status(w),win=(w.from||w.to)?`${esc(w.from||"?")}–${esc(w.to||"?")}년`:"미입력";
     return `<article class="card" id="w-${esc(w.id)}" style="--c:${t.c}">
@@ -381,7 +397,8 @@ function openForm(w){
   F.forEach(k=>{$("f_"+k).value=d[k]??""});
   sliders.forEach(k=>$("o_"+k).textContent=$("f_"+k).value);
   setPreview(w?.label_path&&urls[w.label_path]?urls[w.label_path].u:"");
-  aiMsg(w?"새 사진을 올리면 와인 정보를 다시 채워요. 구매 정보는 그대로 둬요.":"사진을 올리면 와인 정보와 맛, 페어링, 시음 적기를 자동으로 채워요.");
+  $("f_paste").value="";$("qBox").open=false;$("qText").value=QUESTION();
+  aiMsg(w?"새 답을 붙여 넣으면 와인 정보만 다시 채우고, 구매 정보는 그대로 둬요.":"");
   $("dlg").showModal();
 }
 $("addBtn").addEventListener("click",()=>openForm(null));
@@ -401,29 +418,68 @@ function shrink(file){
     im.src=u;
   });
 }
-const AI_ERR={not_member:"셀러 멤버만 사진 분석을 쓸 수 있어요.",not_wine_label:"와인 라벨을 찾지 못했어요. 라벨이 잘 보이게 다시 찍어 주세요.",no_api_key:"사진 분석 설정이 아직 안 됐어요(ANTHROPIC_API_KEY).",bad_api_key:"Anthropic API 키가 올바르지 않아요.",rate_limited:"요청이 많아요. 잠시 후 다시 시도해 주세요.",refused:"이 사진은 분석할 수 없어요. 직접 입력해 주세요."};
 $("f_photo").addEventListener("change",async e=>{
   const file=e.target.files[0];if(!file)return;
-  const tok=++aiTok;
-  try{photo=await shrink(file)}catch(err){photo=null;aiMsg("사진을 열 수 없어요. JPG나 PNG로 다시 올려 주세요.","warn");return}
-  setPreview(photo.dataUrl);aiMsg("라벨을 읽는 중이에요… 보통 10~30초 걸려요. 그동안 구매 정보를 입력하세요.");
-  let res;
-  try{
-    const{data,error}=await sb.functions.invoke("analyze-label",{body:{image:photo.dataUrl.split(",")[1],media_type:"image/jpeg"}});
-    if(error){let code="";try{code=(await error.context.json()).error}catch(_){}throw{code}}
-    res=data;
-  }catch(err){
-    if(tok===aiTok)aiMsg((AI_ERR[err?.code]||"사진 분석에 실패했어요. 직접 입력하거나 잠시 후 다시 시도해 주세요.")+" 사진은 저장할 때 함께 올라가요.","warn");
-    return;
-  }
-  if(tok!==aiTok||!res?.wine)return;
-  const w=res.wine;
+  try{photo=await shrink(file);setPreview(photo.dataUrl)}catch(err){photo=null;$("fMsg").textContent="사진을 열 수 없어요. JPG나 PNG로 다시 골라 주세요."}
+});
+
+// ---------- claude.ai 답 붙여넣기 ----------
+const QUESTION=()=>`당신은 소믈리에입니다. 첨부한 와인 라벨 사진을 읽고, 이 와인에 대해 알려진 정보와 전문 지식으로 아래 JSON을 채워 주세요. 설명 없이 JSON 코드 블록 하나만 답해 주세요. 올해는 ${Y}년입니다.
+
+\`\`\`json
+{
+  "name": "라벨에 적힌 와인 이름(원어)",
+  "producer": "생산자(원어)",
+  "vintage": 빈티지 연도 숫자, 없으면 null,
+  "type": "red, white, rose, sparkling, dessert 중 하나",
+  "grape": "한국어 품종명, 비율을 알면 함께 (예: 카베르네 소비뇽 70%, 메를로 30%)",
+  "region": "국가 지역 형식의 한국어 (예: 프랑스 보르도 생쥘리앙)",
+  "body": 1~5 정수,
+  "acid": 1~5 정수,
+  "tannin": 1~5 정수 (화이트·로제·스파클링은 보통 1),
+  "sweet": 1~5 정수,
+  "notes": "향과 맛의 특징을 한국어 한두 문장으로",
+  "pair": "어울리는 음식 3~4가지를 쉼표로 구분한 한국어",
+  "drink_from": 시음 적기 시작 연도 숫자,
+  "drink_to": 시음 적기 끝 연도 숫자,
+  "confidence": "high, medium, low 중 하나 (라벨이 흐리거나 확실하지 않으면 low)"
+}
+\`\`\``;
+const TYPE_KO={"레드":"red","화이트":"white","로제":"rose","스파클링":"sparkling","디저트":"dessert","주정강화":"dessert"};
+const clampN=(v,lo,hi)=>{const n=Math.round(Number(v));return v===null||v===""||!Number.isFinite(n)?null:Math.min(hi,Math.max(lo,n))};
+function parseAnswer(text){
+  let s=String(text).replace(/[“”]/g,'"').replace(/[‘’]/g,"'");
+  const a=s.indexOf("{"),b=s.lastIndexOf("}");
+  if(a<0||b<=a)return null;
+  s=s.slice(a,b+1).replace(/,\s*([}\]])/g,"$1");
+  let r;try{r=JSON.parse(s)}catch(_){return null}
+  if(!r||typeof r!=="object"||!r.name)return null;
+  let type=String(r.type||"").toLowerCase().trim();
+  if(!TYPE[type])type=Object.entries(TYPE_KO).find(([k])=>String(r.type||"").includes(k))?.[1]||"red";
+  const str=(v,n)=>v==null?"":String(v).slice(0,n);
+  const out={name:str(r.name,120),producer:str(r.producer,80),vintage:clampN(r.vintage,1900,2100),type,grape:str(r.grape,120),region:str(r.region,80),
+    body:clampN(r.body,1,5),acid:clampN(r.acid,1,5),tannin:clampN(r.tannin,1,5),sweet:clampN(r.sweet,1,5),
+    notes:str(r.notes,600),pair:str(r.pair,200),from:clampN(r.drink_from,1900,2150),to:clampN(r.drink_to,1900,2150),confidence:r.confidence};
+  if(out.from&&out.to&&out.from>out.to)[out.from,out.to]=[out.to,out.from];
+  return out;
+}
+$("copyQ").addEventListener("click",async()=>{
+  const q=QUESTION();$("qText").value=q;
+  try{await navigator.clipboard.writeText(q);aiMsg("질문을 복사했어요. claude.ai에 라벨 사진과 함께 붙여 넣어 보내세요.","ok")}
+  catch(_){$("qBox").open=true;$("qText").focus();$("qText").select();aiMsg("자동 복사가 안 돼요. 아래 질문 내용을 길게 눌러 직접 복사해 주세요.","warn")}
+});
+let pt;
+$("f_paste").addEventListener("input",()=>{clearTimeout(pt);pt=setTimeout(fillFromPaste,250)});
+function fillFromPaste(){
+  const t=$("f_paste").value.trim();if(!t){aiMsg("");return}
+  const w=parseAnswer(t);
+  if(!w){aiMsg("답을 읽지 못했어요. Claude의 답을 { 부터 } 까지 빠짐없이 통째로 붙여 넣어 주세요.","warn");return}
   AI_F.forEach(k=>{if(w[k]!=null&&w[k]!=="")$("f_"+k).value=w[k]});
   if(w.vintage==null)$("f_vintage").value="";
   sliders.forEach(k=>$("o_"+k).textContent=$("f_"+k).value);
   aiUsed=true;
-  aiMsg(res.confidence==="low"?"라벨이 확실하지 않아 추정한 정보예요. 내용을 확인하고 저장하세요.":"자동으로 채웠어요. 구매 정보를 입력하고 저장하세요.",res.confidence==="low"?"warn":"ok");
-});
+  aiMsg(w.confidence==="low"?"채웠어요. 라벨이 확실하지 않아 추정한 정보라서 내용을 확인해 주세요.":"채웠어요. 구매 정보를 입력하고 저장하세요.",w.confidence==="low"?"warn":"ok");
+}
 
 $("grid").addEventListener("click",e=>{
   const ed=e.target.closest("[data-edit]"),dr=e.target.closest("[data-drink]");

@@ -17,15 +17,15 @@
    이메일과 비밀번호를 넣고 **Auto Confirm User**를 켜세요.
 4. (권장) **Authentication → Sign In / Providers**에서 **Allow new users to sign up**을 끕니다.
 
-### 라벨 사진 자동 입력 · 마신 와인 기록 (추가 설정)
+### 마신 와인 기록 · 라벨 사진 (추가 설정)
 
-1. SQL Editor에서 `supabase/002_tastings_labels.sql`을 실행합니다.
-2. [Anthropic Console](https://console.anthropic.com)에서 API 키를 만들고 크레딧을 충전합니다.
-3. Supabase 대시보드 → **Edge Functions → Secrets**에 `ANTHROPIC_API_KEY`라는 이름으로 키를 저장합니다.
-4. **Edge Functions → Deploy a new function → Via Editor**에서 이름을 `analyze-label`로 하고
-   `supabase/functions/analyze-label/index.ts` 내용을 붙여 넣은 뒤 **Deploy** 합니다.
+SQL Editor에서 `supabase/002_tastings_labels.sql`을 실행합니다.
 
-라벨 한 장 분석에 Claude Opus 5.5를 쓰며, 비용은 대략 한 장에 수십 원 정도입니다.
+### Claude로 자동 입력 (무료)
+
+와인 추가 창에서 **질문 복사** → claude.ai에 라벨 사진과 함께 붙여 넣어 보내기 →
+Claude의 답을 **Claude의 답** 칸에 붙여 넣으면 와인 정보, 맛, 페어링, 시음 적기가 채워집니다.
+무료 claude.ai를 쓰므로 별도 비용이나 API 키가 필요 없습니다.
 
 로그인했더라도 `cellar_members` 표에 이메일이 없는 계정은 와인 목록을 읽거나 고칠 수 없습니다.
 멤버를 추가하려면 SQL Editor에서 다음을 실행하세요.
